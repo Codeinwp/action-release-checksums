@@ -1,0 +1,47 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Node tests + action self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Unit tests
+        run: npm test
+      - name: Build a fixture artifact dir
+        run: |
+          mkdir -p /tmp/fixture-src/self-test-product/inc /tmp/fixture-artifact
+          cat > /tmp/fixture-src/self-test-product/self-test-product.php <<'EOF'
+          <?php
+          /*
+           * Plugin Name: Self Test Product
+           * Version: 0.0.1
+           * WordPress Available: no
+           */
+          EOF
+          echo '<?php // helper' > /tmp/fixture-src/self-test-product/inc/helper.php
+          cd /tmp/fixture-src && zip -qr /tmp/fixture-artifact/self-test-product.zip self-test-product
+      - name: Run the action on the fixture
+        id: selftest
+        uses: ./
+        with:
+          artifact_dir: /tmp/fixture-artifact
+      - name: Assert manifest written next to the zip
+        run: |
+          test -f /tmp/fixture-artifact/self-test-product.json
+          node -e "
+            const m = require('/tmp/fixture-artifact/self-test-product.json');
+            if (m.plugin !== 'self-test-product') process.exit(1);
+            if (m.version !== '0.0.1') process.exit(1);
+            if (!m.files['self-test-product.php']) process.exit(1);
+            if (!m.files['inc/helper.php']) process.exit(1);
+          "
+          echo 'outputs.manifests = ${{ steps.selftest.outputs.manifests }}'

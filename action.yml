@@ -1,0 +1,45 @@
+name: 'action-release-checksums'
+description: >-
+  Generate wp.org-compatible per-file checksum manifests (<slug>.json) next to
+  each release zip in the artifact directory. Generation only — the JSON is
+  uploaded by the S3 sync step that already ships the artifact directory.
+inputs:
+  artifact_dir:
+    description: 'Directory containing the release *.zip files'
+    required: false
+    default: 'artifact'
+  out_dir:
+    description: 'Where to write the <slug>.json manifests (defaults to artifact_dir so they ride the existing S3 sync)'
+    required: false
+    default: ''
+  strict:
+    description: 'Fail the build when a zip cannot be processed'
+    required: false
+    default: 'true'
+outputs:
+  manifests:
+    description: 'JSON array of manifest file paths that were written'
+    value: ${{ steps.generate.outputs.manifests }}
+runs:
+  using: 'composite'
+  steps:
+    - name: Generate checksum manifests
+      id: generate
+      shell: bash
+      env:
+        INPUT_ARTIFACT_DIR: ${{ inputs.artifact_dir }}
+        INPUT_OUT_DIR: ${{ inputs.out_dir }}
+        INPUT_STRICT: ${{ inputs.strict }}
+      run: |
+        EXTRA=""
+        if [ "$INPUT_STRICT" != "true" ]; then
+          EXTRA="--no-strict"
+        fi
+        OUT_DIR="$INPUT_OUT_DIR"
+        if [ -z "$OUT_DIR" ]; then
+          OUT_DIR="$INPUT_ARTIFACT_DIR"
+        fi
+        node "$GITHUB_ACTION_PATH/src/generate.js" \
+          --artifact-dir "$INPUT_ARTIFACT_DIR" \
+          --out-dir "$OUT_DIR" \
+          $EXTRA
