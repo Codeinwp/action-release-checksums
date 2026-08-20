@@ -105,6 +105,8 @@ PY
 Adds the [Codeinwp/action-release-checksums](https://github.com/Codeinwp/action-release-checksums) step before the S3 upload, so every release ships a `<slug>.json` per-file checksum manifest next to the zip. Served by `api.themeisle.com/checksum/{slug}/{version}` and consumed by the Pirate Parrot integrity check.
 
 No new secrets: the JSON rides the existing artifact S3 sync.
+
+Note for review: the step fails the tag build if a zip in `artifact/` has no `Plugin Name`/`Theme Name` header (corrupt or non-WP zip). If this repo intentionally ships non-plugin zips, add `with: { strict: 'false' }`.
 BODY
 )"
   )
