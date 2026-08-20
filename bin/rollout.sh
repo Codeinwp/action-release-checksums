@@ -27,7 +27,11 @@ if [ ${#ONLY[@]} -gt 0 ]; then
   REPOS=("${ONLY[@]}")
 else
   # Every repo whose deploy workflow releases to the store.
-  mapfile -t REPOS < <(gh api -X GET search/code \
+  # (while-read instead of mapfile: macOS ships bash 3.2)
+  REPOS=()
+  while IFS= read -r repo; do
+    REPOS+=("$repo")
+  done < <(gh api -X GET search/code \
     -f q='org:Codeinwp "action-store-release" path:.github/workflows' \
     --paginate --jq '.items[].repository.full_name' | sort -u \
     | grep -v '^Codeinwp/action-store-release$')
