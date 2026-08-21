@@ -66,6 +66,13 @@ node bin/backfill.js                    # ~3000 zips, idempotent, concurrency 4
 node bin/backfill.js --only neve        # single product folder
 ```
 
+Historical note for the backfill: hestia-pro releases ≤ 3.3.5 were uploaded
+to `products/hestia/<version>/` (a `dist.sh` typo, fixed in
+Codeinwp/hestia-pro#2977). When generating their manifests, write them to
+`products/hestia-pro/<version>/hestia-pro.json` so the API resolves them —
+`bin/backfill.js` needs a small slug-folder relocation step for that case
+before it runs for real.
+
 After a backfill, invalidate the API cache:
 
 ```bash
