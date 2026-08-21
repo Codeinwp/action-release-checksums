@@ -55,29 +55,15 @@ steps** (no secrets needed):
 - `version`/`type` come from the `Plugin Name:`/`Theme Name:` + `Version:`
   headers inside the zip.
 
-## Backfill
+## Historical versions
 
-`bin/backfill.js` generates manifests for already-released zips (run locally
-with AWS credentials, never in CI):
-
-```bash
-node bin/backfill.js --dry-run          # see what would be uploaded
-node bin/backfill.js                    # ~3000 zips, idempotent, concurrency 4
-node bin/backfill.js --only neve        # single product folder
-```
-
-Historical note for the backfill: hestia-pro releases ≤ 3.3.5 were uploaded
-to `products/hestia/<version>/` (a `dist.sh` typo, fixed in
-Codeinwp/hestia-pro#2977). When generating their manifests, write them to
-`products/hestia-pro/<version>/hestia-pro.json` so the API resolves them —
-`bin/backfill.js` needs a small slug-folder relocation step for that case
-before it runs for real.
-
-After a backfill, invalidate the API cache:
-
-```bash
-aws cloudfront create-invalidation --distribution-id EQDB4UF8EXYCD --paths "/checksum/*"
-```
+Already-released zips were backfilled once (2026-08-21): the newest 5
+version folders of every product under `products/` got their `<slug>.json`
+(490 manifests, 0 failures). Hestia Pro versions ≤ 3.3.5 were uploaded to
+`products/hestia/` by a since-fixed `dist.sh` typo (Codeinwp/hestia-pro#2977);
+their manifests were written to `products/hestia-pro/<version>/` so the API
+resolves them. The one-off script lived at `bin/backfill.js` and was removed
+after the run — see git history if it is ever needed again.
 
 ## Development
 

@@ -91,24 +91,33 @@ PY
     continue
   fi
 
-  git clone -q --depth 1 "https://github.com/$repo" "$tmp/repo"
-  cp "$tmp/deploy.yml" "$tmp/repo/.github/workflows/deploy.yml"
-  (
-    cd "$tmp/repo"
-    git checkout -q -b "$BRANCH"
-    git add .github/workflows/deploy.yml
-    git commit -q -m "ci: publish per-file checksum manifests on release"
-    git push -q origin "$BRANCH"
-    gh pr create --repo "$repo" \
-      --title "ci: publish per-file checksum manifests on release" \
-      --body "$(cat <<'BODY'
+  DEFAULT_BRANCH=$(gh api "repos/$repo" --jq .default_branch)
+
+  if git ls-remote --exit-code --heads "https://github.com/$repo" "$BRANCH" > /dev/null 2>&1; then
+    echo "    branch $BRANCH already on remote; skipping push"
+  else
+    git clone -q --depth 1 "https://github.com/$repo" "$tmp/repo" || { echo "    FAILED: clone"; rm -rf "$tmp"; continue; }
+    cp "$tmp/deploy.yml" "$tmp/repo/.github/workflows/deploy.yml"
+    (
+      cd "$tmp/repo"
+      git checkout -q -b "$BRANCH"
+      git add .github/workflows/deploy.yml
+      git commit -q -m "ci: publish per-file checksum manifests on release"
+      git push -q origin "$BRANCH"
+    ) || { echo "    FAILED: push"; rm -rf "$tmp"; continue; }
+  fi
+
+  gh pr create --repo "$repo" --head "$BRANCH" --base "$DEFAULT_BRANCH" \
+    --title "ci: publish per-file checksum manifests on release" \
+    --body "$(cat <<'BODY'
 Adds the [Codeinwp/action-release-checksums](https://github.com/Codeinwp/action-release-checksums) step before the S3 upload, so every release ships a `<slug>.json` per-file checksum manifest next to the zip. Served by `api.themeisle.com/checksum/{slug}/{version}` and consumed by the Pirate Parrot integrity check.
 
 No new secrets: the JSON rides the existing artifact S3 sync.
 
 Note for review: the step fails the tag build if a zip in `artifact/` has no `Plugin Name`/`Theme Name` header (corrupt or non-WP zip). If this repo intentionally ships non-plugin zips, add `with: { strict: 'false' }`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
 BODY
-)"
-  )
+)" || echo "    FAILED: pr create"
   rm -rf "$tmp"
 done
