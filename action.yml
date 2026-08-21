@@ -1,15 +1,15 @@
 name: 'action-release-checksums'
 description: >-
-  Generate wp.org-compatible per-file checksum manifests (<slug>.json) next to
-  each release zip in the artifact directory. Generation only — the JSON is
-  uploaded by the S3 sync step that already ships the artifact directory.
+  Generate a WordPress.org-compatible per-file checksum manifest (<name>.json)
+  next to every plugin/theme zip in a directory. Generation only; upload the
+  manifest with your release however you like.
 inputs:
   artifact_dir:
     description: 'Directory containing the release *.zip files'
     required: false
     default: 'artifact'
   out_dir:
-    description: 'Where to write the <slug>.json manifests (defaults to artifact_dir so they ride the existing S3 sync)'
+    description: 'Where to write the <name>.json manifests (defaults to artifact_dir, next to the zips)'
     required: false
     default: ''
   strict:

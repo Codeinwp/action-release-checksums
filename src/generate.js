@@ -6,9 +6,8 @@
  *   node src/generate.js [--artifact-dir artifact] [--out-dir <same>] [--no-strict]
  *
  * For every *.zip in the artifact dir, writes <out-dir>/<slug>.json (slug =
- * the zip's root folder). The JSON then rides the existing
- * `jakejarvis/s3-sync-action` upload of the artifact dir, landing next to
- * the zip under products/<folder>/<version|latest>/.
+ * the zip's root folder). Uploading the manifest with the release is left to
+ * the calling workflow.
  */
 
 const fs = require('fs');

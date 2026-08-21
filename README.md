@@ -1,72 +1,117 @@
 # action-release-checksums
 
-Internal GitHub Action for Themeisle/Codeinwp products. For every release zip
-in the artifact directory it generates a **wp.org `plugin-checksums`-compatible**
-per-file checksum manifest, written **next to the zip** as `<slug>.json`.
+GitHub Action that generates a per-file checksum manifest for every WordPress
+plugin or theme zip in a directory. Each `<name>.zip` gets a `<name>.json` next
+to it, listing the MD5 and SHA-256 of every file inside the archive — the same
+format WordPress.org publishes for plugins at
+`downloads.wordpress.org/plugin-checksums/<slug>/<version>.json`.
 
-Generation only — the upload happens through the S3 sync step every product
-`deploy.yml` already has (`jakejarvis/s3-sync-action` syncing `artifact/` to
-`s3://downloads.themeisle.com/products/<folder>/<version|latest>/`). The
-version folder therefore ends up with `<slug>.zip` + `<slug>.json`, which
-`api.themeisle.com/checksum/{slug}/{version}` serves.
+Publish the manifest alongside your release and anything that can download it
+(a support tool, an integrity checker, WP-CLI-style verification) can tell
+whether the files on a site still match what you shipped.
+
+The action only **generates** files. Uploading the zip and its manifest is up
+to your workflow, with whatever tool you already use.
 
 ## Usage
 
-Add one step **after the build/dist step and before the "Upload … to S3"
-steps** (no secrets needed):
-
 ```yaml
-- name: Generate file checksums
+- name: Build release zip
+  run: ./build.sh            # produces artifact/my-plugin.zip
+
+- name: Generate checksum manifests
   uses: Codeinwp/action-release-checksums@main
+  with:
+    artifact_dir: artifact   # default
+
+- name: Upload release
+  run: aws s3 sync artifact/ s3://my-bucket/releases/my-plugin/${{ github.ref_name }}/
+  # artifact/ now contains my-plugin.zip and my-plugin.json
 ```
+
+Works with any number of zips in the directory — one manifest is written per
+zip.
 
 ## Inputs
 
 | Input | Default | Description |
 |---|---|---|
 | `artifact_dir` | `artifact` | Directory containing the release `*.zip` files |
-| `out_dir` | = `artifact_dir` | Where to write the `<slug>.json` manifests |
-| `strict` | `true` | Fail the build when a zip cannot be processed |
+| `out_dir` | same as `artifact_dir` | Where to write the `<name>.json` manifests |
+| `strict` | `true` | Fail the job if any zip cannot be processed (corrupt archive, empty archive, or no plugin/theme header found). Set to `false` to skip such zips with a warning instead. |
 
 ## Outputs
 
-- `manifests` — JSON array of the manifest file paths written.
+| Output | Description |
+|---|---|
+| `manifests` | JSON array of the manifest file paths that were written |
 
 ## Manifest format
 
 ```json
 {
-  "plugin": "neve-pro-addon",          // or "theme": "neve"
-  "version": "4.2.9",
+  "plugin": "my-plugin",
+  "version": "1.4.2",
   "type": "plugin",
-  "source": "https://github.com/Codeinwp/<repo>/actions/runs/<id>",
-  "zip": "neve-pro-addon.zip",
-  "generated_at": "2026-08-20T00:00:00.000Z",
+  "source": "https://github.com/org/repo/actions/runs/123456789",
+  "zip": "my-plugin.zip",
+  "generated_at": "2026-01-01T12:00:00.000Z",
   "files": {
-    "relative/path.php": { "md5": "…", "sha256": "…" }
+    "my-plugin.php":        { "md5": "…", "sha256": "…" },
+    "includes/class-a.php": { "md5": "…", "sha256": "…" }
   }
 }
 ```
 
-- `slug` = the zip's root folder (multi-zip artifact dirs like otter's get one
-  manifest per zip).
-- Paths are zip-relative, `/`-separated, sorted. Symlinks and directories are
-  never hashed.
-- `version`/`type` come from the `Plugin Name:`/`Theme Name:` + `Version:`
-  headers inside the zip.
+- The top-level key is `plugin` or `theme`, holding the slug.
+- **Slug** = the zip's root folder (the conventional `my-plugin/...` layout, which
+  is also the directory the product is installed into). Flat zips fall back to
+  the zip's base name.
+- **Type and version** come from the file headers inside the archive:
+  `Theme Name:` / `Version:` in `style.css` for themes, `Plugin Name:` /
+  `Version:` in the main PHP file for plugins.
+- `files` keys are paths relative to the root folder, `/`-separated, sorted.
+  Directories and symbolic links are never listed.
+- `source` is the URL of the workflow run that produced the manifest (empty
+  when run outside GitHub Actions).
 
-## Historical versions
+Because `files` uses the same shape as WordPress.org's plugin checksums, a
+consumer can treat both sources identically.
 
-Already-released zips were backfilled once (2026-08-21): the newest 5
-version folders of every product under `products/` got their `<slug>.json`
-(490 manifests, 0 failures). Hestia Pro versions ≤ 3.3.5 were uploaded to
-`products/hestia/` by a since-fixed `dist.sh` typo (Codeinwp/hestia-pro#2977);
-their manifests were written to `products/hestia-pro/<version>/` so the API
-resolves them. The one-off script lived at `bin/backfill.js` and was removed
-after the run — see git history if it is ever needed again.
+## Verifying an install
+
+Any language works; the check is just "hash the local file, compare". For
+example, in PHP:
+
+```php
+$manifest = json_decode( file_get_contents( $manifest_url ), true );
+foreach ( $manifest['files'] as $path => $hashes ) {
+    $local = $install_dir . '/' . $path;
+    if ( ! is_file( $local ) ) {
+        $missing[] = $path;
+    } elseif ( hash_file( 'sha256', $local ) !== $hashes['sha256'] ) {
+        $modified[] = $path;
+    }
+}
+```
+
+## Requirements
+
+- A runner with `unzip` and Node.js 20+ (both present on the hosted
+  `ubuntu-latest` image). No npm dependencies are installed at run time.
+
+## Running locally
+
+```bash
+node src/generate.js --artifact-dir path/to/zips [--out-dir path] [--no-strict]
+```
 
 ## Development
 
 ```bash
-npm test   # node --test, zero dependencies
+npm test   # node --test, no dependencies
 ```
+
+## License
+
+GPL-2.0-or-later

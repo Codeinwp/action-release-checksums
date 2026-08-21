@@ -1,7 +1,7 @@
 {
   "name": "action-release-checksums",
   "version": "1.0.0",
-  "description": "Generate wp.org-compatible per-file checksum manifests next to release zips",
+  "description": "Generate WordPress.org-compatible per-file checksum manifests for plugin/theme release zips",
   "private": true,
   "scripts": {
     "test": "node --test"
