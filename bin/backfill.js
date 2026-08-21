@@ -28,6 +28,7 @@ function parseArgs(argv) {
     dryRun: false,
     concurrency: 4,
     only: '',
+    recent: 0,
   };
   for (let i = 0; i < argv.length; i++) {
     switch (argv[i]) {
@@ -45,6 +46,9 @@ function parseArgs(argv) {
         break;
       case '--only':
         args.only = argv[++i];
+        break;
+      case '--recent':
+        args.recent = parseInt(argv[++i], 10) || 0;
         break;
       default:
         throw new Error(`Unknown argument: ${argv[i]}`);
@@ -74,6 +78,48 @@ function sh(cmd, cmdArgs) {
   });
 }
 
+/**
+ * Store products whose historical zips were uploaded into another
+ * product's folder. Their manifests are written into the slug-named
+ * folder the API looks in, not next to the misplaced zip.
+ * hestia-pro: dist.sh typo until Codeinwp/hestia-pro#2977 sent Pro
+ * uploads to products/hestia/.
+ */
+const RELOCATE = new Set(['hestia-pro']);
+
+function compareVersionsDesc(a, b) {
+  const pa = a.split(/[.-]/).map((x) => (/^\d+$/.test(x) ? parseInt(x, 10) : x));
+  const pb = b.split(/[.-]/).map((x) => (/^\d+$/.test(x) ? parseInt(x, 10) : x));
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i], y = pb[i];
+    if (x === undefined) return 1;
+    if (y === undefined) return -1;
+    if (x === y) continue;
+    if (typeof x === 'number' && typeof y === 'number') return y - x;
+    return String(y).localeCompare(String(x));
+  }
+  return 0;
+}
+
+/** Keep only the newest N real version folders per product (no latest*). */
+function selectRecent(zipKeys, n) {
+  const byFolder = {};
+  for (const key of zipKeys) {
+    const m = /^products\/([^/]+)\/([^/]+)\/[^/]+\.zip$/.exec(key);
+    if (!m) continue;
+    const [, folder, version] = m;
+    if (version.startsWith('latest') || !/^\d/.test(version)) continue;
+    byFolder[folder] = byFolder[folder] || {};
+    (byFolder[folder][version] = byFolder[folder][version] || []).push(key);
+  }
+  const out = [];
+  for (const folder of Object.keys(byFolder).sort()) {
+    const versions = Object.keys(byFolder[folder]).sort(compareVersionsDesc).slice(0, n);
+    for (const v of versions) out.push(...byFolder[folder][v]);
+  }
+  return out;
+}
+
 async function processZip(bucket, key, existing, args, stats) {
   const dir = path.posix.dirname(key);
   const slugFromZip = path.posix.basename(key, '.zip');
@@ -84,7 +130,12 @@ async function processZip(bucket, key, existing, args, stats) {
     const result = buildManifestFromZip(local, {
       source: `backfill:s3://${bucket}/${key}`,
     });
-    const manifestKey = `${dir}/${result.slug}.json`;
+    const folder = path.posix.basename(dir.replace(/\/[^/]+$/, ''));
+    const version = path.posix.basename(dir);
+    const manifestKey =
+      RELOCATE.has(result.slug) && result.slug !== folder
+        ? `products/${result.slug}/${version}/${result.slug}.json`
+        : `${dir}/${result.slug}.json`;
     if (existing.has(manifestKey)) {
       stats.skipped++;
       return;
@@ -119,14 +170,21 @@ async function main(argv) {
   const prefix = args.only ? `${args.prefix}${args.only}/` : args.prefix;
   console.log(`listing s3://${args.bucket}/${prefix} ...`);
   const keys = listKeys(args.bucket, prefix);
-  const zips = keys.filter((k) => k.endsWith('.zip'));
+  let zips = keys.filter((k) => k.endsWith('.zip'));
+  if (args.recent > 0) {
+    zips = selectRecent(zips, args.recent);
+  }
   const existing = new Set(keys.filter((k) => k.endsWith('.json')));
-  // Skip zips whose sibling <zipbase>.json already exists (fast path; the
-  // root-folder-differs case re-checks after extraction).
-  const todo = zips.filter(
-    (k) => !existing.has(k.replace(/\.zip$/, '.json'))
-  );
-  console.log(`${zips.length} zips, ${existing.size} manifests present, ${todo.length} to process`);
+  // Skip zips whose manifest already exists (fast path; the root-folder-
+  // differs case re-checks after extraction).
+  const todo = zips.filter((k) => {
+    const m = /^products\/([^/]+)\/([^/]+)\/([^/]+)\.zip$/.exec(k);
+    if (m && RELOCATE.has(m[3]) && m[3] !== m[1]) {
+      return !existing.has(`products/${m[3]}/${m[2]}/${m[3]}.json`);
+    }
+    return !existing.has(k.replace(/\.zip$/, '.json'));
+  });
+  console.log(`${zips.length} zips in scope${args.recent ? ` (newest ${args.recent} versions per product)` : ''}, ${existing.size} manifests present, ${todo.length} to process`);
 
   const stats = { done: 0, skipped: 0, failed: 0 };
   let index = 0;

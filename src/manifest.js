@@ -133,8 +133,10 @@ function buildManifestFromZip(zipPath, opts) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'relchk-'));
   try {
     try {
-      // -q quiet, never prompt; a corrupt zip makes unzip exit non-zero.
-      execFileSync('unzip', ['-q', path.resolve(zipPath), '-d', tmp], {
+      // -q quiet, -o overwrite without prompting (case-colliding names on
+      // case-insensitive disks would otherwise hang on a prompt); a corrupt
+      // zip makes unzip exit non-zero.
+      execFileSync('unzip', ['-q', '-o', path.resolve(zipPath), '-d', tmp], {
         stdio: ['ignore', 'ignore', 'pipe'],
       });
     } catch (e) {
