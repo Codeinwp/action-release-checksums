@@ -37,6 +37,12 @@ function parseArgs(argv) {
   return args;
 }
 
+/** Separator-only differences (1.8.5-43 / 1.8.5.43) are the same version. */
+function sameVersion(a, b) {
+  const normalize = (v) => String(v).replace(/[-_+]/g, '.').toLowerCase();
+  return normalize(a) === normalize(b);
+}
+
 function main(argv) {
   const args = parseArgs(argv);
   const source =
@@ -76,11 +82,21 @@ function main(argv) {
     if (
       process.env.BUILD_VERSION &&
       result.version &&
-      result.version !== process.env.BUILD_VERSION
+      !sameVersion(result.version, process.env.BUILD_VERSION)
     ) {
-      console.warn(
-        `::warning::${zip}: header version ${result.version} != BUILD_VERSION ${process.env.BUILD_VERSION}`
-      );
+      const message = `header version ${result.version} != BUILD_VERSION ${process.env.BUILD_VERSION}`;
+      // The released product (BUILD_NAME) must declare the version it is
+      // released as, or the store offers an update the installed copy never
+      // reaches. Companion zips in the same directory carry their own versions.
+      const released =
+        process.env.BUILD_NAME &&
+        result.slug.toLowerCase() === process.env.BUILD_NAME.toLowerCase();
+      if (released) {
+        failures.push(`${zip}: ${message}`);
+        console.error(`::error::${zip}: ${message}`);
+      } else {
+        console.warn(`::warning::${zip}: ${message}`);
+      }
     }
   }
 
@@ -106,4 +122,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { main, parseArgs };
+module.exports = { main, parseArgs, sameVersion };
