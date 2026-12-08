@@ -38,7 +38,12 @@ zip.
 |---|---|---|
 | `artifact_dir` | `artifact` | Directory containing the release `*.zip` files |
 | `out_dir` | same as `artifact_dir` | Where to write the `<name>.json` manifests |
-| `strict` | `true` | Fail the job if any zip cannot be processed (corrupt archive, empty archive, or no plugin/theme header found). Set to `false` to skip such zips with a warning instead. |
+| `strict` | `true` | Fail the job if any zip cannot be processed (corrupt archive, empty archive, or no plugin/theme header found), or if the released product's zip (root folder = `BUILD_NAME`) declares a version other than `BUILD_VERSION`. Set to `false` to skip such zips with a warning instead. |
+
+`BUILD_NAME` and `BUILD_VERSION` are read from the environment (the product's
+`bin/dist.sh` exports them). Separator-only differences such as `1.8.5-43` /
+`1.8.5.43` count as the same version; other zips in the directory (companion
+products) only warn.
 
 ## Outputs
 

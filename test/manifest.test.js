@@ -202,6 +202,57 @@ test('generate.js strict mode fails on a bad zip, --no-strict continues', () => 
   }
 });
 
+function withBuildEnv(env, fn) {
+  const saved = { BUILD_NAME: process.env.BUILD_NAME, BUILD_VERSION: process.env.BUILD_VERSION };
+  Object.assign(process.env, env);
+  try {
+    return fn();
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  }
+}
+
+test('generate.js fails when the released product declares another version', () => {
+  const dir = tmpdir();
+  try {
+    const artifact = path.join(dir, 'artifact');
+    fs.mkdirSync(artifact);
+    fs.renameSync(makePluginZip(dir, 'prod-a'), path.join(artifact, 'prod-a.zip'));
+
+    withBuildEnv({ BUILD_NAME: 'prod-a', BUILD_VERSION: '1.2.4' }, () => {
+      assert.throws(() => generate.main(['--artifact-dir', artifact]), /prod-a.zip: header version 1.2.3 != BUILD_VERSION 1.2.4/);
+      assert.deepStrictEqual(generate.main(['--artifact-dir', artifact, '--no-strict']), [path.join(artifact, 'prod-a.json')]);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('generate.js lets companion zips and separator-only differences through', () => {
+  const dir = tmpdir();
+  try {
+    const artifact = path.join(dir, 'artifact');
+    fs.mkdirSync(artifact);
+    fs.renameSync(makePluginZip(dir, 'prod-a'), path.join(artifact, 'prod-a.zip'));
+    fs.renameSync(makePluginZip(dir, 'prod-b'), path.join(artifact, 'prod-b.zip'));
+
+    withBuildEnv({ BUILD_NAME: 'prod-b', BUILD_VERSION: '1-2-3' }, () => {
+      assert.strictEqual(generate.main(['--artifact-dir', artifact]).length, 2);
+    });
+    withBuildEnv({ BUILD_NAME: 'prod-c', BUILD_VERSION: '9.9.9' }, () => {
+      assert.strictEqual(generate.main(['--artifact-dir', artifact]).length, 2);
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('symlinks inside the zip are not hashed', (t) => {
   const dir = tmpdir();
   try {
