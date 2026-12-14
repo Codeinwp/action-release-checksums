@@ -87,18 +87,13 @@ function fileHeader(contents, header) {
 /**
  * Identify the product inside an extracted zip root folder.
  *
+ * A root PHP file with a Plugin Name header makes it a plugin, even when the
+ * zip also ships a style.css with a Theme Name header (Neve Pro does).
+ *
  * Returns { type: 'plugin'|'theme', version, name } or null when no
  * recognizable header exists.
  */
 function detectProduct(rootDir) {
-  const styleCss = path.join(rootDir, 'style.css');
-  if (fs.existsSync(styleCss)) {
-    const head = fs.readFileSync(styleCss, 'utf8').slice(0, 8192);
-    const name = fileHeader(head, 'Theme Name');
-    if (name) {
-      return { type: 'theme', version: fileHeader(head, 'Version'), name };
-    }
-  }
   const entries = fs
     .readdirSync(rootDir)
     .filter((f) => f.endsWith('.php'))
@@ -113,6 +108,14 @@ function detectProduct(rootDir) {
     const name = fileHeader(head, 'Plugin Name');
     if (name) {
       return { type: 'plugin', version: fileHeader(head, 'Version'), name };
+    }
+  }
+  const styleCss = path.join(rootDir, 'style.css');
+  if (fs.existsSync(styleCss)) {
+    const head = fs.readFileSync(styleCss, 'utf8').slice(0, 8192);
+    const name = fileHeader(head, 'Theme Name');
+    if (name) {
+      return { type: 'theme', version: fileHeader(head, 'Version'), name };
     }
   }
   return null;
