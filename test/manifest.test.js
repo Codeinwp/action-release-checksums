@@ -128,6 +128,28 @@ test('theme zip detected via style.css', () => {
   }
 });
 
+test('plugin header wins over a style.css Theme Name in the same zip', () => {
+  const dir = tmpdir();
+  try {
+    const src = path.join(dir, 'src');
+    // Neve Pro ships a style.css with a Theme Name header and no Version.
+    writeTree(src, {
+      'fake-addon/style.css': '/*\nTheme Name: Fake Addon\n*/\n',
+      'fake-addon/fake-addon.php': PLUGIN_MAIN,
+    });
+    const zipPath = path.join(dir, 'fake-addon.zip');
+    makeZip(src, 'fake-addon', zipPath);
+
+    const { version, type, manifest } = buildManifestFromZip(zipPath);
+    assert.strictEqual(type, 'plugin');
+    assert.strictEqual(version, '1.2.3');
+    assert.strictEqual(manifest.plugin, 'fake-addon');
+    assert.strictEqual(manifest.theme, undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('zip without product header throws', () => {
   const dir = tmpdir();
   try {
